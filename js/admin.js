@@ -393,6 +393,8 @@ window.openBulkStockPrompt = async function() {
             } else {
                 p.stock = Math.max(0, parseInt(str, 10) || 0);
             }
+            p.updatedAt = new Date().toISOString();
+            p.fechaModificacion = p.updatedAt;
             await saveSingleProductRecord(p);
             updatedCount++;
         }
@@ -427,6 +429,8 @@ window.openBulkWebPricePrompt = async function() {
             if (p.priceMeLiPercent !== undefined && p.priceMeLiPercent !== null) {
                 p.priceMeLi = Math.round(p.price * (1 + p.priceMeLiPercent / 100));
             }
+            p.updatedAt = new Date().toISOString();
+            p.fechaModificacion = p.updatedAt;
             await saveSingleProductRecord(p);
             updatedCount++;
         }
@@ -460,6 +464,8 @@ window.openBulkMeLiPricePrompt = async function() {
                 p.priceMeLiPercent = pctVal;
                 p.priceMeLi = Math.round(p.price * (1 + pctVal / 100));
             }
+            p.updatedAt = new Date().toISOString();
+            p.fechaModificacion = p.updatedAt;
             await saveSingleProductRecord(p);
             updatedCount++;
         }
@@ -485,6 +491,8 @@ window.openBulkStatusPrompt = async function() {
             } else {
                 p.stock = 0;
             }
+            p.updatedAt = new Date().toISOString();
+            p.fechaModificacion = p.updatedAt;
             await saveSingleProductRecord(p);
             updatedCount++;
         }
@@ -625,7 +633,9 @@ window.syncWithMercadoLibreWeb = async function() {
                     const data = await res.json();
                     if (data.permalink) {
                         p.mercadolibreLink = data.permalink;
-                        await saveSingleProductRecord(p);
+                        p.updatedAt = new Date().toISOString();
+            p.fechaModificacion = p.updatedAt;
+            await saveSingleProductRecord(p);
                         createdCount++;
                     }
                 } else {
@@ -648,10 +658,14 @@ window.syncWithMercadoLibreWeb = async function() {
 };
 
 async function saveSingleProductRecord(p) {
+    const nowIso = new Date().toISOString();
+    if (!p.updatedAt) p.updatedAt = nowIso;
+    p.fechaModificacion = p.updatedAt;
+
     if (useFirebase) {
         await setDoc(doc(db, "druetto_products", p.id), p);
     } else {
-        await localDb.setDoc("products", p.id, p);
+        await localDb.setDoc("products_overrides", p.id, p);
     }
 }
 
@@ -786,95 +800,454 @@ function renderModalImages() {
 }
 
 
+// ─── ESTADO Y VARIABLES DE VISTA DE PRODUCTOS ─────────────────────
+let currentAdminPage = 1;
+let adminPageSize = 30;
+let totalAdminPages = 1;
+let filteredProducts = [];
+let searchDebounceTimer = null;
+
+window.currentAdminPage = currentAdminPage;
+window.totalAdminPages = totalAdminPages;
+
+// Detector de productos sin fotos reales (tienen solo el logo por defecto o ninguna)
+function isProductWithoutRealImage(p) {
+    if (!p || !p.images || !Array.isArray(p.images) || p.images.length === 0) return true;
+    if (p.images.length === 1) {
+        const img = (p.images[0] || '').toLowerCase();
+        if (img.includes('casadruettologo1') || img.includes('casadruetto') || img.includes('logo')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function getProductDate(p) {
+    if (!p) return null;
+    const val = p.updatedAt || p.fechaModificacion || p.date;
+    if (!val) return null;
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function formatAdminDate(dateStr) {
+    if (!dateStr) return '<span style="color:#94a3b8; font-size:0.75rem;">Sin fecha</span>';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '<span style="color:#94a3b8; font-size:0.75rem;">Sin fecha</span>';
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    const hours = String(d.getHours()).padStart(2, '0');
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    return `${day}/${month}/${year} ${hours}:${mins}`;
+}
+
 async function initProductsView() {
     await loadAllData();
-    renderProductsTable();
     populateCategoryDropdowns();
+    window.applyAllAdminFilters();
 }
 
 function populateCategoryDropdowns() {
     const selects = [
         document.getElementById('product-category'),
-        document.getElementById('adjust-category-filter')
+        document.getElementById('adjust-category-filter'),
+        document.getElementById('admin-filter-category')
     ];
+
+    // Recolectar nombres únicos de categorías
+    const allCatNames = new Set();
+    if (Array.isArray(categoriesList)) {
+        categoriesList.forEach(c => {
+            if (c && c.name) allCatNames.add(c.name.trim());
+        });
+    }
+    if (Array.isArray(productsList)) {
+        productsList.forEach(p => {
+            if (p && p.category && p.category.trim()) {
+                allCatNames.add(p.category.trim());
+            }
+        });
+    }
+
+    const sortedCats = Array.from(allCatNames).sort((a, b) => a.localeCompare(b));
+
     selects.forEach(select => {
         if (!select) return;
         // Limpiar opciones previas excepto la primera
         while (select.options.length > 1) {
             select.remove(1);
         }
-        categoriesList.forEach(c => {
+        sortedCats.forEach(catName => {
             const opt = document.createElement('option');
-            opt.value = c.name;
-            opt.innerText = c.name;
+            opt.value = catName;
+            opt.innerText = catName;
             select.appendChild(opt);
         });
     });
 }
 
-window.filterAdminProductsTable = function(searchTerm) {
-    if (!searchTerm) {
-        renderProductsTable();
-        return;
-    }
-    const term = searchTerm.toLowerCase().trim();
-    const filtered = productsList.filter(p => {
-        const name = (p.name || '').toLowerCase();
-        const code = (p.code || '').toLowerCase();
-        const category = (p.category || '').toLowerCase();
-        const brand = (p.brand || '').toLowerCase();
-        return name.includes(term) || code.includes(term) || category.includes(term) || brand.includes(term);
-    });
-    renderProductsTable(filtered);
+// ─── FILTROS Y BÚSQUEDA AVANZADA ──────────────────────────────────
+window.onAdminSearchInput = function(val) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        window.applyAllAdminFilters();
+    }, 150);
 };
 
-function renderProductsTable(itemsToRender = productsList) {
+window.filterAdminProductsTable = function(val) {
+    window.onAdminSearchInput(val);
+};
+
+window.onAdminDateFilterChange = function() {
+    const select = document.getElementById('admin-filter-date');
+    const customContainer = document.getElementById('admin-custom-date-container');
+    if (select && customContainer) {
+        customContainer.style.display = select.value === 'custom' ? 'flex' : 'none';
+    }
+    window.applyAllAdminFilters();
+};
+
+window.changeAdminPageSize = function(size) {
+    adminPageSize = parseInt(size, 10) || 30;
+    currentAdminPage = 1;
+    window.renderAdminProducts();
+};
+
+window.resetAdminFilters = function() {
+    const searchEl = document.getElementById('admin-product-search');
+    const imgEl = document.getElementById('admin-filter-image');
+    const dateEl = document.getElementById('admin-filter-date');
+    const catEl = document.getElementById('admin-filter-category');
+    const sortEl = document.getElementById('admin-filter-sort');
+    const dateFromEl = document.getElementById('admin-date-from');
+    const dateToEl = document.getElementById('admin-date-to');
+    const customContainer = document.getElementById('admin-custom-date-container');
+
+    if (searchEl) searchEl.value = '';
+    if (imgEl) imgEl.value = 'all';
+    if (dateEl) dateEl.value = 'all';
+    if (catEl) catEl.value = 'all';
+    if (sortEl) sortEl.value = 'updated-desc';
+    if (dateFromEl) dateFromEl.value = '';
+    if (dateToEl) dateToEl.value = '';
+    if (customContainer) customContainer.style.display = 'none';
+
+    window.applyAllAdminFilters();
+};
+
+window.applyAllAdminFilters = function() {
+    const searchEl = document.getElementById('admin-product-search');
+    const imgEl = document.getElementById('admin-filter-image');
+    const dateEl = document.getElementById('admin-filter-date');
+    const catEl = document.getElementById('admin-filter-category');
+    const sortEl = document.getElementById('admin-filter-sort');
+    const dateFromEl = document.getElementById('admin-date-from');
+    const dateToEl = document.getElementById('admin-date-to');
+    const badgeInfo = document.getElementById('admin-filter-badge-info');
+
+    const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
+    const imgFilter = imgEl ? imgEl.value : 'all';
+    const dateFilter = dateEl ? dateEl.value : 'all';
+    const catFilter = catEl ? catEl.value : 'all';
+    const sortOption = sortEl ? sortEl.value : 'updated-desc';
+    const dateFrom = dateFromEl ? dateFromEl.value : '';
+    const dateTo = dateToEl ? dateToEl.value : '';
+
+    const hasActiveFilters = query !== '' || imgFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all' || dateFrom !== '' || dateTo !== '';
+    if (badgeInfo) {
+        badgeInfo.style.display = hasActiveFilters ? 'inline-flex' : 'none';
+    }
+
+    const now = new Date();
+
+    filteredProducts = productsList.filter(p => {
+        // 1. Búsqueda por texto (Nombre, SKU, Marca, Categoría)
+        if (query) {
+            const name = (p.name || '').toLowerCase();
+            const code = (p.code || p.id || '').toLowerCase();
+            const brand = (p.brand || '').toLowerCase();
+            const cat = (p.category || '').toLowerCase();
+            if (!name.includes(query) && !code.includes(query) && !brand.includes(query) && !cat.includes(query)) {
+                return false;
+            }
+        }
+
+        // 2. Filtro 1: Imágenes (Sin fotos vs Con fotos)
+        if (imgFilter === 'no-image') {
+            if (!isProductWithoutRealImage(p)) return false;
+        } else if (imgFilter === 'with-image') {
+            if (isProductWithoutRealImage(p)) return false;
+        }
+
+        // 3. Filtro Categoría
+        if (catFilter && catFilter !== 'all') {
+            if ((p.category || '').toLowerCase() !== catFilter.toLowerCase()) return false;
+        }
+
+        // 4. Filtro 2: Fecha de Modificación
+        if (dateFilter !== 'all') {
+            const pDate = getProductDate(p);
+            if (!pDate) return false;
+
+            if (dateFilter === 'today') {
+                if (pDate.toDateString() !== now.toDateString()) return false;
+            } else if (dateFilter === 'last_7_days') {
+                const diffDays = (now.getTime() - pDate.getTime()) / (1000 * 60 * 60 * 24);
+                if (diffDays < 0 || diffDays > 7) return false;
+            } else if (dateFilter === 'last_30_days') {
+                const diffDays = (now.getTime() - pDate.getTime()) / (1000 * 60 * 60 * 24);
+                if (diffDays < 0 || diffDays > 30) return false;
+            } else if (dateFilter === 'custom') {
+                if (dateFrom) {
+                    const from = new Date(dateFrom + 'T00:00:00');
+                    if (pDate < from) return false;
+                }
+                if (dateTo) {
+                    const to = new Date(dateTo + 'T23:59:59');
+                    if (pDate > to) return false;
+                }
+            }
+        }
+
+        return true;
+    });
+
+    // Ordenamiento
+    filteredProducts.sort((a, b) => {
+        switch (sortOption) {
+            case 'updated-desc': {
+                const da = getProductDate(a)?.getTime() || 0;
+                const db = getProductDate(b)?.getTime() || 0;
+                return db - da;
+            }
+            case 'updated-asc': {
+                const da = getProductDate(a)?.getTime() || 0;
+                const db = getProductDate(b)?.getTime() || 0;
+                return da - db;
+            }
+            case 'name-asc':
+                return (a.name || '').localeCompare(b.name || '');
+            case 'name-desc':
+                return (b.name || '').localeCompare(a.name || '');
+            case 'price-desc':
+                return (parseFloat(b.price) || 0) - (parseFloat(a.price) || 0);
+            case 'price-asc':
+                return (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0);
+            case 'stock-asc':
+                return (parseInt(a.stock) || 0) - (parseInt(b.stock) || 0);
+            default:
+                return 0;
+        }
+    });
+
+    currentAdminPage = 1;
+    totalAdminPages = Math.ceil(filteredProducts.length / adminPageSize) || 1;
+    window.currentAdminPage = currentAdminPage;
+    window.totalAdminPages = totalAdminPages;
+
+    window.renderAdminProducts();
+};
+
+window.goToAdminPage = function(pageNum) {
+    if (isNaN(pageNum)) return;
+    if (pageNum < 1) pageNum = 1;
+    if (pageNum > totalAdminPages) pageNum = totalAdminPages;
+    currentAdminPage = pageNum;
+    window.currentAdminPage = currentAdminPage;
+    window.renderAdminProducts();
+    
+    const tableEl = document.getElementById('admin-products-table');
+    if (tableEl) {
+        tableEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+};
+
+window.loadNextSequentialChunk = function() {
+    if (currentAdminPage >= totalAdminPages) return;
+    currentAdminPage++;
+    window.currentAdminPage = currentAdminPage;
+    window.renderAdminProducts(true); // true = append secuencial
+};
+
+// Compatibilidad con código anterior
+window.renderProductsTable = function(itemsToRender) {
+    if (itemsToRender && Array.isArray(itemsToRender)) {
+        filteredProducts = itemsToRender;
+        currentAdminPage = 1;
+        totalAdminPages = Math.ceil(filteredProducts.length / adminPageSize) || 1;
+        window.renderAdminProducts();
+    } else {
+        window.applyAllAdminFilters();
+    }
+};
+
+// ─── RENDERIZADO SECUENCIAL Y PAGINADO EN DOM ─────────────────────
+window.renderAdminProducts = function(isAppend = false) {
     const tbody = document.getElementById('admin-products-tbody');
     if (!tbody) return;
 
-    tbody.innerHTML = '';
+    if (!isAppend) {
+        tbody.innerHTML = '';
+    }
 
-    if (itemsToRender.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#888;padding:2rem;">No se encontraron productos coincidentes.</td></tr>';
+    if (filteredProducts.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" style="text-align:center; color:#64748b; padding:3rem 1rem;">
+                    <i class="fas fa-search" style="font-size:2rem; color:#cbd5e1; margin-bottom:0.75rem; display:block;"></i>
+                    <strong style="font-size:1rem; color:#334155;">No se encontraron productos coincidentes.</strong>
+                    <p style="font-size:0.85rem; margin-top:0.35rem; color:#64748b;">Prueba cambiando el término de búsqueda o restableciendo los filtros.</p>
+                    <button class="btn btn-secondary" onclick="window.resetAdminFilters()" style="margin-top:0.75rem; padding:0.4rem 0.85rem; font-size:0.82rem;">
+                        <i class="fas fa-rotate-left"></i> Restablecer Filtros
+                    </button>
+                </td>
+            </tr>
+        `;
+        updatePaginationUI(0, 0, 0);
         return;
     }
 
-    itemsToRender.forEach(p => {
+    const startIndex = (currentAdminPage - 1) * adminPageSize;
+    const endIndex = Math.min(startIndex + adminPageSize, filteredProducts.length);
+    const chunk = filteredProducts.slice(startIndex, endIndex);
+
+    const fragment = document.createDocumentFragment();
+
+    chunk.forEach(p => {
         const tr = document.createElement('tr');
         const isChecked = selectedProductIds.has(p.id);
-        const imgUrl = p.images?.[0] ? (p.images[0].startsWith('http') || p.images[0].startsWith('data:') || p.images[0].startsWith('../') ? p.images[0] : '../' + p.images[0]) : '../assets/img/casadruettologo1.png';
+        const withoutPhoto = isProductWithoutRealImage(p);
 
-        const meLiPrice = p.priceMeLi !== undefined && p.priceMeLi !== null && p.priceMeLi > 0 ? p.priceMeLi : p.price;
+        const imgRaw = p.images?.[0] ? p.images[0] : 'assets/img/casadruettologo1.png';
+        const imgUrl = (imgRaw.startsWith('http') || imgRaw.startsWith('data:') || imgRaw.startsWith('../')) 
+            ? imgRaw 
+            : '../' + imgRaw.replace(/^\//, '');
+
+        const meLiPrice = (p.priceMeLi !== undefined && p.priceMeLi !== null && p.priceMeLi > 0) ? p.priceMeLi : p.price;
         const meLiDiffPct = p.price > 0 ? Math.round(((meLiPrice - p.price) / p.price) * 100) : 0;
         const meLiBadge = meLiDiffPct > 0 
             ? `<br><small style="color:#eab308; font-weight:700;">+${meLiDiffPct}% MeLi</small>`
             : meLiDiffPct < 0 
             ? `<br><small style="color:#ef4444; font-weight:700;">${meLiDiffPct}% MeLi</small>`
-            : `<br><small style="color:#64748b;">(Mismo precio)</small>`;
+            : `<br><small style="color:#64748b; font-size:0.75rem;">(Mismo precio)</small>`;
+
+        const dateFormatted = formatAdminDate(p.updatedAt || p.fechaModificacion);
+
+        const photoBadge = withoutPhoto 
+            ? `<div style="font-size:0.65rem; color:#b45309; font-weight:700; margin-top:3px; background:#fef3c7; border:1px solid #fde68a; border-radius:3px; padding:1px 3px; text-align:center;" title="No tiene fotos reales cargadas"><i class="fas fa-exclamation-triangle"></i> Sin foto</div>`
+            : (p.images && p.images.length > 1 
+                ? `<div style="font-size:0.65rem; color:#15803d; font-weight:700; margin-top:3px; background:#dcfce7; border:1px solid #bbf7d0; border-radius:3px; padding:1px 3px; text-align:center;"><i class="fas fa-images"></i> ${p.images.length} fotos</div>`
+                : `<div style="font-size:0.65rem; color:#0284c7; font-weight:700; margin-top:3px; background:#e0f2fe; border:1px solid #bae6fd; border-radius:3px; padding:1px 3px; text-align:center;"><i class="fas fa-camera"></i> 1 foto</div>`
+            );
 
         tr.innerHTML = `
             <td style="text-align:center;">
                 <input type="checkbox" class="product-select-checkbox" value="${p.id}" ${isChecked ? 'checked' : ''} onchange="window.onProductCheckboxChange(this)" style="width:16px; height:16px; cursor:pointer;">
             </td>
-            <td><img src="${imgUrl}" style="width:45px; height:45px; object-fit:contain; background:#000; border-radius:4px;"></td>
-            <td><strong>${p.name}</strong><br><small style="color:var(--admin-text-muted);">Cód: ${p.code}</small></td>
-            <td><strong>$${p.price.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong></td>
-            <td><strong style="color:#eab308;">$${meLiPrice.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong>${meLiBadge}</td>
-            <td>${p.category}</td>
-            <td>${p.stock}</td>
-            <td><span class="status-badge ${p.stock > 0 ? 'success' : 'danger'}">${p.stock > 0 ? 'Activo' : 'Sin Stock'}</span></td>
+            <td style="text-align:center; vertical-align:middle; width:70px;">
+                <div style="display:inline-block; text-align:center;">
+                    <img src="${imgUrl}" alt="" style="width:45px; height:45px; object-fit:contain; background:#ffffff; border:1px solid var(--admin-border); border-radius:4px; display:block; margin:0 auto;" onerror="this.src='../assets/img/casadruettologo1.png'">
+                    ${photoBadge}
+                </div>
+            </td>
             <td>
-                <div class="admin-actions-cell">
-                    <button class="admin-btn-action" onclick="openProductEditModal('${p.id}')" title="Editar"><i class="fas fa-edit"></i></button>
+                <strong style="color:#0f172a; font-size:0.92rem;">${escapeHtml(p.name || 'Sin Nombre')}</strong>
+                <div style="margin-top:2px; font-size:0.8rem; color:var(--admin-text-muted);">
+                    <span>SKU: <strong style="color:#334155;">${escapeHtml(p.code || p.id)}</strong></span>
+                    ${p.brand ? ` &bull; <span>${escapeHtml(p.brand)}</span>` : ''}
+                </div>
+                <div style="margin-top:3px; font-size:0.75rem; color:#64748b;">
+                    <i class="far fa-clock" style="margin-right:3px;"></i> Modificado: <strong>${dateFormatted}</strong>
+                </div>
+            </td>
+            <td><strong style="color:#0f172a;">$${Number(p.price || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+            <td><strong style="color:#b45309;">$${Number(meLiPrice || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>${meLiBadge}</td>
+            <td><span style="font-size:0.85rem; color:#334155; font-weight:600;">${escapeHtml(p.category || '-')}</span></td>
+            <td><strong style="color:${p.stock > 0 ? '#0f172a' : '#ef4444'};">${p.stock}</strong></td>
+            <td>
+                <span class="status-badge ${p.stock > 0 ? 'success' : 'danger'}" style="font-size:0.75rem; padding:0.25rem 0.5rem;">
+                    ${p.stock > 0 ? 'Activo' : 'Sin Stock'}
+                </span>
+            </td>
+            <td style="text-align:center;">
+                <div class="admin-actions-cell" style="justify-content:center;">
+                    <button class="admin-btn-action" onclick="openProductEditModal('${p.id}')" title="Editar Producto"><i class="fas fa-edit"></i></button>
                     <button class="admin-btn-action delete-btn" onclick="deleteProductAction('${p.id}')" title="Eliminar"><i class="fas fa-trash"></i></button>
                 </div>
             </td>
         `;
-        tbody.appendChild(tr);
+        fragment.appendChild(tr);
     });
 
+    tbody.appendChild(fragment);
+
+    const displayStart = isAppend ? 1 : (startIndex + 1);
+    const displayEnd = endIndex;
+    updatePaginationUI(displayStart, displayEnd, filteredProducts.length);
     updateBulkSelectionUI();
+};
+
+function updatePaginationUI(start, end, total) {
+    const countInfo = document.getElementById('admin-products-count-info');
+    const pagSummary = document.getElementById('pagination-summary');
+    const inputJump = document.getElementById('input-page-jump');
+    const spanTotal = document.getElementById('span-total-pages');
+    const btnFirst = document.getElementById('btn-page-first');
+    const btnPrev = document.getElementById('btn-page-prev');
+    const btnNext = document.getElementById('btn-page-next');
+    const btnLast = document.getElementById('btn-page-last');
+    const btnLoadMore = document.getElementById('btn-load-more');
+
+    const formattedTotal = total.toLocaleString('es-AR');
+
+    if (countInfo) {
+        if (total === 0) {
+            countInfo.innerHTML = `<i class="fas fa-boxes-stacked" style="color:var(--admin-accent); margin-right:4px;"></i> 0 productos encontrados`;
+        } else {
+            countInfo.innerHTML = `<i class="fas fa-boxes-stacked" style="color:var(--admin-accent); margin-right:4px;"></i> Mostrando ${start} - ${end} de ${formattedTotal} productos`;
+        }
+    }
+
+    if (pagSummary) {
+        pagSummary.innerText = `Página ${currentAdminPage} de ${totalAdminPages} (${formattedTotal} productos)`;
+    }
+
+    if (inputJump) {
+        inputJump.value = currentAdminPage;
+        inputJump.max = totalAdminPages;
+    }
+
+    if (spanTotal) {
+        spanTotal.innerText = totalAdminPages;
+    }
+
+    if (btnFirst) btnFirst.disabled = currentAdminPage <= 1;
+    if (btnPrev) btnPrev.disabled = currentAdminPage <= 1;
+    if (btnNext) btnNext.disabled = currentAdminPage >= totalAdminPages;
+    if (btnLast) btnLast.disabled = currentAdminPage >= totalAdminPages;
+
+    if (btnLoadMore) {
+        const remaining = total - end;
+        if (remaining > 0) {
+            btnLoadMore.style.display = 'inline-flex';
+            btnLoadMore.innerHTML = `<i class="fas fa-plus-circle" style="color:#0284c7; margin-right:4px;"></i> Cargar siguientes ${Math.min(adminPageSize, remaining)} (${remaining} restantes)`;
+        } else {
+            btnLoadMore.style.display = 'none';
+        }
+    }
 }
+
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 
 // Abrir Modal Crear
 window.openProductCreateModal = function () {
@@ -1013,6 +1386,7 @@ window.saveProductForm = async function () {
         if (key && val) specs[key] = val;
     });
 
+    const nowIso = new Date().toISOString();
     const productData = {
         name,
         code,
@@ -1026,7 +1400,9 @@ window.saveProductForm = async function () {
         stock,
         images,
         specs,
-        mercadolibreLink
+        mercadolibreLink,
+        updatedAt: nowIso,
+        fechaModificacion: nowIso
     };
 
     // Cambiar estado a Guardando
@@ -1041,7 +1417,7 @@ window.saveProductForm = async function () {
             await deleteDoc(doc(db, "druetto_deleted_products", docId)).catch(() => {});
         } else {
             const docId = id || "prod_" + Date.now();
-            await localDb.setDoc("products", docId, productData);
+            await localDb.setDoc("products_overrides", docId, productData);
             await localDb.deleteDoc("deleted_products", docId);
         }
         alert("Producto guardado con éxito.");
@@ -1217,7 +1593,7 @@ async function parseAndImportProducts(csvText) {
                 await setDoc(doc(db, "druetto_products", docId), productData);
             } else {
                 const docId = existing ? existing.id : "prod_" + Date.now() + "_" + i;
-                await localDb.setDoc("products", docId, productData);
+                await localDb.setDoc("products_overrides", docId, productData);
             }
 
             if (existing) updatedCount++;
@@ -1392,80 +1768,97 @@ window.saveConfigForm = function () {
 // ─── UTILS: LOAD DATA FROM BACKEND ───────────────────────────────
 async function loadAllData() {
     try {
+        // Cargar SEED_PRODUCTS en memoria de forma instantánea
+        const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
+
         if (useFirebase) {
-            // Cargar de Firestore
-            const prodSnap = await getDocs(collection(db, "druetto_products"));
-            productsList = prodSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Firestore
+            try {
+                const catSnap = await getDocs(collection(db, "druetto_categories"));
+                categoriesList = catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-            const catSnap = await getDocs(collection(db, "druetto_categories"));
-            categoriesList = catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-            // Autosemilla de Categorías Oficiales
-            if (categoriesList.length === 0) {
-                const defaultCats = [
-                    { id: "cat_maq", name: "Maquinaria Agrícola", slug: "maquinaria" },
-                    { id: "cat_agp", name: "Agricultura de Precisión", slug: "precision" },
-                    { id: "cat_rep", name: "Repuestos y Accesorios", slug: "repuestos" },
-                    { id: "cat_dro", name: "Drones DJI", slug: "drones" }
-                ];
-                for (const c of defaultCats) {
-                    await setDoc(doc(db, "druetto_categories", c.id), c).catch(() => {});
-                }
-                categoriesList = defaultCats;
-            }
-
-            // Autosemilla de Productos Iniciales Completo
-            if (productsList.length === 0) {
-                try {
-                    const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
+                const prodSnap = await getDocs(collection(db, "druetto_products"));
+                if (!prodSnap.empty) {
+                    const fbMap = new Map();
+                    prodSnap.forEach(doc => fbMap.set(doc.id, { id: doc.id, ...doc.data() }));
+                    productsList = SEED_PRODUCTS.map(p => fbMap.get(p.id) || p);
+                    
+                    const seedIds = new Set(SEED_PRODUCTS.map(p => p.id));
+                    prodSnap.forEach(doc => {
+                        if (!seedIds.has(doc.id)) {
+                            productsList.unshift({ id: doc.id, ...doc.data() });
+                        }
+                    });
+                } else {
                     productsList = [...SEED_PRODUCTS];
-                    for (const p of SEED_PRODUCTS) {
-                        await setDoc(doc(db, "druetto_products", p.id), p).catch(() => {});
-                    }
-                } catch (importErr) {}
-            }
-        } else {
-            // Cargar de Local
-            productsList = await localDb.getCollection("products");
-            categoriesList = await localDb.getCollection("categories");
-            ordersList = await localDb.getCollection("orders");
-
-            if (!productsList || productsList.length === 0) {
-                const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
-                await localDb.setCollection("products", SEED_PRODUCTS);
+                }
+            } catch (fbErr) {
+                console.warn("[Firebase] Error consultando Firestore, usando catálogo base:", fbErr);
                 productsList = [...SEED_PRODUCTS];
             }
+        } else {
+            // Modo Local (Respaldo)
+            try {
+                categoriesList = await localDb.getCollection("categories");
+            } catch(e) { categoriesList = []; }
+            try {
+                ordersList = await localDb.getCollection("orders");
+            } catch(e) { ordersList = []; }
+
+            // Cargar overrides locales (solo productos modificados por el admin para no saturar los 5MB de localStorage)
+            let overrides = [];
+            try {
+                overrides = await localDb.getCollection("products_overrides");
+            } catch(e) { overrides = []; }
+
+            let deletedRecords = [];
+            try {
+                deletedRecords = await localDb.getCollection("deleted_products");
+            } catch(e) { deletedRecords = []; }
+            const deletedIds = new Set(deletedRecords.map(d => d.id).filter(Boolean));
+
+            const overrideMap = new Map();
+            overrides.forEach(p => overrideMap.set(p.id, p));
+
+            productsList = SEED_PRODUCTS
+                .filter(p => !deletedIds.has(p.id))
+                .map(p => overrideMap.has(p.id) ? { ...p, ...overrideMap.get(p.id) } : p);
+
+            // Agregar productos nuevos que fueron creados localmente y no estaban en SEED
+            const seedIds = new Set(SEED_PRODUCTS.map(p => p.id));
+            overrides.forEach(p => {
+                if (!seedIds.has(p.id) && !deletedIds.has(p.id)) {
+                    productsList.unshift(p);
+                }
+            });
         }
 
-        // ── Sincronizar automáticamente imágenes Semilla (Correas y Productos Nuevos) ──
-        try {
-            const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
-            for (const sp of SEED_PRODUCTS) {
-                const existing = productsList.find(p => p.id === sp.id || p.code === sp.code);
-                if (existing) {
-                    if (existing.price !== sp.price) {
-                        existing.price = sp.price;
-                        saveSingleProductRecord(existing).catch(() => {});
-                    }
-                    const existingImg = (existing.images && existing.images.length > 0) ? existing.images[0] : '';
-                    const spImg = (sp.images && sp.images.length > 0) ? sp.images[0] : '';
-                    if ((!existingImg || existingImg.includes('casadruettologo1') || existingImg.includes('STD') || existingImg.includes('WhatsApp') || JSON.stringify(existing.images) !== JSON.stringify(sp.images)) && spImg && !spImg.includes('casadruettologo1')) {
-                        existing.images = sp.images;
-                        saveSingleProductRecord(existing).catch(() => {});
-                    }
-                } else {
-                    productsList.push(sp);
-                    saveSingleProductRecord(sp).catch(() => {});
-                }
-            }
-        } catch (syncErr) {
-            console.warn("Error en auto-sincronización de imágenes semilla:", syncErr);
+        // Categorías por defecto si no existen
+        if (!categoriesList || categoriesList.length === 0) {
+            categoriesList = [
+                { id: "cat_maq", name: "Maquinaria Agrícola", slug: "maquinaria" },
+                { id: "cat_agp", name: "Agricultura de Precisión", slug: "precision" },
+                { id: "cat_rep", name: "Repuestos y Accesorios", slug: "repuestos" },
+                { id: "cat_dro", name: "Drones DJI", slug: "drones" },
+                { id: "cat_cor", name: "Corte y Cosecha", slug: "corte" },
+                { id: "cat_bul", name: "Bulonería y Ferretería", slug: "buloneria" },
+                { id: "cat_man", name: "Mangueras y Cañerías", slug: "mangueras" },
+                { id: "cat_tra", name: "Transmisión y Engranajes", slug: "transmision" },
+                { id: "cat_rod", name: "Rodamientos", slug: "rodamientos" },
+                { id: "cat_hid", name: "Hidráulica y Bombas", slug: "hidraulica" },
+                { id: "cat_ret", name: "Retenes y Juntas", slug: "retenes" }
+            ];
         }
 
     } catch (e) {
         console.error("Global data loading error:", e);
+        try {
+            const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
+            productsList = [...SEED_PRODUCTS];
+        } catch (e2) {}
     }
 }
+
 
 // ─── F. SINCRONIZAR PRECIOS Y PRODUCTOS DESDE CÓDIGO (PRODUCTS.JS) ──
 window.syncPricesFromCode = async function() {
@@ -1597,8 +1990,8 @@ window.syncPricesFromCode = async function() {
 // ─── EXPORTAR CATÁLOGO META / WHATSAPP (CSV) ────────────────────────
 window.exportMetaWhatsAppCSV = function() {
     const rateInput = document.getElementById('meta-usd-rate');
-    let usdRate = rateInput ? parseFloat(rateInput.value) : 1250;
-    if (isNaN(usdRate) || usdRate <= 0) usdRate = 1250;
+    let usdRate = rateInput ? parseFloat(rateInput.value) : 1520;
+    if (isNaN(usdRate) || usdRate <= 0) usdRate = 1520;
 
     if (!productsList || productsList.length === 0) {
         if (typeof webAlert !== 'undefined') {
@@ -1621,12 +2014,20 @@ window.exportMetaWhatsAppCSV = function() {
 
     const domain = "https://casadruetto.com.ar";
 
+    const formatAbsoluteImageUrl = (img) => {
+        if (!img) return `${domain}/assets/img/casadruettologo1.png`;
+        const str = String(img).trim();
+        if (str.startsWith('http://') || str.startsWith('https://')) return str;
+        const clean = str.replace(/^\.\.\//, '').replace(/^\//, '');
+        return `${domain}/${clean}`;
+    };
+
     productsList.forEach(p => {
         const id = p.id || p.code || '';
         if (!id) return;
 
         const title = `"${(p.name || '').replace(/"/g, '""')}"`;
-        const desc = `"${(p.desc || p.name || '').replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
+        const desc = `"${(p.desc || p.name || '').replace(/[\r\n\t]+/g, ' ').replace(/"/g, '""')}"`;
         const stock = parseInt(p.stock) || 0;
         const availability = stock > 0 ? 'in stock' : 'out of stock';
         
@@ -1640,17 +2041,17 @@ window.exportMetaWhatsAppCSV = function() {
         const link = `"${domain}/producto-detalle.html?id=${encodeURIComponent(id)}"`;
 
         const images = p.images || [];
-        const mainImage = images.length > 0 ? `"${images[0]}"` : '""';
-        const extraImages = images.length > 1 ? `"${images.slice(1).join(',')}"` : '""';
+        const mainImage = images.length > 0 ? `"${formatAbsoluteImageUrl(images[0])}"` : `"${domain}/assets/img/casadruettologo1.png"`;
+        const extraImages = images.length > 1 ? `"${images.slice(1).map(formatAbsoluteImageUrl).join(',')}"` : '""';
 
-        const brand = `"${(p.brand || 'Casa Druetto').replace(/"/g, '""')}"`;
-        const category = `"${(p.category || '').replace(/"/g, '""')}"`;
-        const customLabel = `"Precio Base: USD ${basePrice}"`;
+        const brand = `"${(p.brand || 'John Deere').replace(/"/g, '""')}"`;
+        const category = `"${(p.category || 'Repuestos').replace(/"/g, '""')}"`;
+        const customLabel = `"Precio Base: USD ${basePrice.toFixed(2)}"`;
 
         rows.push([id, title, desc, availability, condition, priceStr, link, mainImage, extraImages, brand, category, customLabel].join(','));
     });
 
-    const csvContent = "\uFEFF" + rows.join('\n'); // UTF-8 BOM para soporte con acentos y Excel
+    const csvContent = "\uFEFF" + rows.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1665,11 +2066,10 @@ window.exportMetaWhatsAppCSV = function() {
     }
 };
 
-// ─── SINCRONIZAR CATÁLOGO DIRECTO A CLOUDINARY PARA META/WHATSAPP ───
 window.syncMetaWhatsAppCloudinary = async function() {
     const rateInput = document.getElementById('meta-usd-rate');
-    let usdRate = rateInput ? parseFloat(rateInput.value) : 1510;
-    if (isNaN(usdRate) || usdRate <= 0) usdRate = 1510;
+    let usdRate = rateInput ? parseFloat(rateInput.value) : 1520;
+    if (isNaN(usdRate) || usdRate <= 0) usdRate = 1520;
 
     if (!productsList || productsList.length === 0) {
         if (typeof webAlert !== 'undefined') {
@@ -1699,12 +2099,20 @@ window.syncMetaWhatsAppCloudinary = async function() {
 
         const domain = "https://casadruetto.com.ar";
 
+        const formatAbsoluteImageUrl = (img) => {
+            if (!img) return `${domain}/assets/img/casadruettologo1.png`;
+            const str = String(img).trim();
+            if (str.startsWith('http://') || str.startsWith('https://')) return str;
+            const clean = str.replace(/^\.\.\//, '').replace(/^\//, '');
+            return `${domain}/${clean}`;
+        };
+
         productsList.forEach(p => {
             const id = p.id || p.code || '';
             if (!id) return;
 
             const title = `"${(p.name || '').replace(/"/g, '""')}"`;
-            const desc = `"${(p.desc || p.name || '').replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
+            const desc = `"${(p.desc || p.name || '').replace(/[\r\n\t]+/g, ' ').replace(/"/g, '""')}"`;
             const stock = parseInt(p.stock) || 0;
             const availability = stock > 0 ? 'in stock' : 'out of stock';
             
@@ -1718,12 +2126,12 @@ window.syncMetaWhatsAppCloudinary = async function() {
             const link = `"${domain}/producto-detalle.html?id=${encodeURIComponent(id)}"`;
 
             const images = p.images || [];
-            const mainImage = images.length > 0 ? `"${images[0]}"` : '""';
-            const extraImages = images.length > 1 ? `"${images.slice(1).join(',')}"` : '""';
+            const mainImage = images.length > 0 ? `"${formatAbsoluteImageUrl(images[0])}"` : `"${domain}/assets/img/casadruettologo1.png"`;
+            const extraImages = images.length > 1 ? `"${images.slice(1).map(formatAbsoluteImageUrl).join(',')}"` : '""';
 
-            const brand = `"${(p.brand || 'Casa Druetto').replace(/"/g, '""')}"`;
-            const category = `"${(p.category || '').replace(/"/g, '""')}"`;
-            const customLabel = `"Precio Base: USD ${basePrice}"`;
+            const brand = `"${(p.brand || 'John Deere').replace(/"/g, '""')}"`;
+            const category = `"${(p.category || 'Repuestos').replace(/"/g, '""')}"`;
+            const customLabel = `"Precio Base: USD ${basePrice.toFixed(2)}"`;
 
             rows.push([id, title, desc, availability, condition, priceStr, link, mainImage, extraImages, brand, category, customLabel].join(','));
         });
@@ -1766,7 +2174,3 @@ window.syncMetaWhatsAppCloudinary = async function() {
         }
     }
 };
-
-
-
-

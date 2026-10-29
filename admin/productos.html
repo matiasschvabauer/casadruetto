@@ -1,354 +1,499 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <link rel="icon" href="../casadruettologo1.ico" type="image/x-icon">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestión de Productos | Casa Druetto</title>
-    <!-- Google Fonts -->
-    <link rel="stylesheet" href="../assets/css/css2.css">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="../css/admin-styles.css">
-    <link rel="stylesheet" href="../css/styles.css">
-    <script src="../js/web-alerts.js"></script>
-</head>
-<body class="admin-body">
-
-    <!-- ─── SIDEBAR NAVEGACIÓN ─── -->
-    <aside class="admin-sidebar">
-        <div class="admin-sidebar-brand">
-            <img src="../assets/img/casadruettologo1.png" alt="Casa Druetto" style="height:26px; width:auto; object-fit:contain;">
-            <span>DRUETTO</span> Admin
-        </div>
-        <ul class="admin-nav">
-            <li class="admin-nav-item">
-                <a href="dashboard.html"><i class="fas fa-chart-line"></i> Dashboard</a>
-            </li>
-            <li class="admin-nav-item active">
-                <a href="productos.html"><i class="fas fa-boxes-stacked"></i> Productos</a>
-            </li>
-            <li class="admin-nav-item">
-                <a href="categorias.html"><i class="fas fa-tags"></i> Categorías</a>
-            </li>
-            <li class="admin-nav-item">
-                <a href="galeria.html"><i class="fas fa-images"></i> Galería e Inicio</a>
-            </li>
-            <li class="admin-nav-item">
-                <a href="configuracion.html"><i class="fas fa-sliders"></i> Configuración</a>
-            </li>
-            <li class="admin-nav-item" style="margin-top: auto; border-top: 1px solid var(--admin-border);">
-                <a href="../tienda.html" target="_blank"><i class="fas fa-shopping-bag"></i> Ir a la Tienda</a>
-            </li>
-        </ul>
-    </aside>
-
-    <!-- ─── CONTENIDO PRINCIPAL ─── -->
-    <main class="admin-layout-main">
-        
-        <!-- Top Bar -->
-        <header class="admin-topbar">
-            <h2 class="admin-topbar-title">Administración del Catálogo</h2>
-            <div class="admin-topbar-user">
-                <span id="admin-email-display">contacto@casadruetto.com.ar</span>
-                <button onclick="logoutAdmin()" class="admin-btn-logout" title="Cerrar Sesión">
-                    <i class="fas fa-sign-out-alt"></i>
-                </button>
-            </div>
-        </header>
-
-        <!-- Contenido Principal -->
-        <div class="admin-content-view">
-            
-            <!-- Herramientas de Carga y Actualización Masiva -->
-            <div style="display:grid; grid-template-columns: 1.2fr 1fr 1fr 1.2fr; gap:1.5rem; margin-bottom: 2rem;">
-                
-                <!-- Ajustador de Precios Masivo -->
-                <div class="admin-data-container" style="margin-bottom:0;">
-                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:1rem;"><i class="fas fa-percentage"></i> Ajuste de Precios en Bloque</h3>
-                    <div style="display:flex; gap:0.75rem; align-items:center;">
-                        <select id="adjust-category-filter" style="flex:1; padding:0.65rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.9rem; font-weight:600;">
-                            <option value="all" style="color:#111827; background-color:#ffffff;">Todas las Categorías</option>
-                            <!-- Llenado dinámico -->
-                        </select>
-                        <input type="number" id="adjust-percentage" placeholder="Ej: 10 o -5" style="width:100px; padding:0.65rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.9rem; font-weight:600;">
-                        <button class="btn" style="padding:0.65rem 1.25rem;" onclick="applyBulkPriceAdjustment()">Ajustar</button>
-                    </div>
-                    <small style="color:var(--admin-text-muted); display:block; margin-top:0.5rem;">Aplica una suba o baja porcentual sobre el precio final.</small>
-                </div>
-
-                <!-- Importar / Exportar Planilla CSV -->
-                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
-                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:1rem;"><i class="fas fa-file-csv"></i> Importador Masivo</h3>
-                    <div style="display:flex; gap:1rem;">
-                        <button class="btn btn-secondary" onclick="exportCatalogCSV()" style="flex:1; justify-content:center;"><i class="fas fa-file-export"></i> Exportar CSV</button>
-                        
-                        <label class="btn" style="flex:1; justify-content:center; cursor:pointer;">
-                            <i class="fas fa-file-import"></i> Importar CSV
-                            <input type="file" id="csv-file-input" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Sincronizar Base de Datos y Mercado Libre -->
-                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
-                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:0.75rem;"><i class="fas fa-sync"></i> Sincronización Externa</h3>
-                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
-                        <button class="btn" onclick="syncWithMercadoLibreWeb()" id="btn-sync-meli-web" style="background:#eab308; color:#000; font-weight:700; justify-content:center; width: 100%;"><i class="fas fa-store"></i> Sincronizar Mercado Libre</button>
-                        <button class="btn" onclick="syncPricesFromCode()" style="background-color: #10b981; justify-content:center; width: 100%;"><i class="fas fa-refresh"></i> Re-Sincronizar Catálogo Local</button>
-                    </div>
-                </div>
-
-                <!-- Catálogo Meta & WhatsApp (Exportador y Sincronizador Nube) -->
-                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
-                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:0.75rem;"><i class="fab fa-whatsapp" style="color:#25D366;"></i> Catálogo WhatsApp (Meta)</h3>
-                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
-                        <div style="display:flex; gap:0.5rem; align-items:center;">
-                            <span style="font-size:0.8rem; font-weight:600; color:#374151;">Dólar:</span>
-                            <input type="number" id="meta-usd-rate" value="1510" placeholder="Cotización ARS" style="flex:1; padding:0.45rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.85rem; font-weight:600;" title="Cotización USD a ARS">
-                        </div>
-                        <button class="btn" id="btn-sync-meta-cloudinary" onclick="syncMetaWhatsAppCloudinary()" style="background-color: #25D366; color:#ffffff; font-weight:700; justify-content:center; padding:0.55rem; width:100%;"><i class="fas fa-cloud-upload-alt"></i> Sincronizar Nube (WhatsApp)</button>
-                        <button class="btn btn-secondary" onclick="exportMetaWhatsAppCSV()" style="justify-content:center; padding:0.45rem; width:100%; font-size:0.8rem;"><i class="fas fa-download"></i> Descargar CSV Local</button>
-                    </div>
-                </div>
-
-            </div>
-
-            <!-- Barra Flotante de Acciones Masivas (Aparece al seleccionar 1 o más productos) -->
-            <div id="bulk-actions-toolbar" style="display:none; background:#1e293b; color:#ffffff; padding:0.85rem 1.25rem; border-radius:8px; margin-bottom:1.25rem; box-shadow:0 4px 14px rgba(0,0,0,0.3); align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
-                <div style="display:flex; align-items:center; gap:0.75rem;">
-                    <span style="background:#0088cc; color:#fff; font-weight:800; padding:0.3rem 0.75rem; border-radius:20px; font-size:0.82rem;" id="bulk-selected-count">0 seleccionados</span>
-                    <span style="font-size:0.88rem; font-weight:600; color:#e2e8f0;">Edición masiva disponible:</span>
-                </div>
-                <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
-                    <button type="button" class="btn" onclick="openBulkStockPrompt()" style="background:#3b82f6; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
-                        <i class="fas fa-boxes-stacked"></i> Stock Masivo
-                    </button>
-                    <button type="button" class="btn" onclick="openBulkWebPricePrompt()" style="background:#10b981; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
-                        <i class="fas fa-tag"></i> Precio Web Masivo
-                    </button>
-                    <button type="button" class="btn" onclick="openBulkMeLiPricePrompt()" style="background:#eab308; color:#0f172a; padding:0.45rem 0.85rem; font-size:0.8rem; font-weight:700; border-radius:6px;">
-                        <i class="fas fa-hand-holding-dollar"></i> Precio MeLi Masivo
-                    </button>
-                    <button type="button" class="btn" onclick="openBulkStatusPrompt()" style="background:#8b5cf6; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
-                        <i class="fas fa-toggle-on"></i> Estado Masivo
-                    </button>
-                    <button type="button" class="btn btn-secondary" onclick="clearBulkSelection()" style="padding:0.45rem 0.85rem; font-size:0.8rem; background:#475569; color:#fff; border:none; border-radius:6px;">
-                        ✕ Desmarcar
-                    </button>
-                </div>
-            </div>
-
-            <!-- Tabla General de Productos -->
-            <div class="admin-data-container">
-                <div class="admin-container-header" style="flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
-                    <div style="display: flex; align-items: center; gap: 1rem; flex: 1; min-width: 260px; max-width: 500px;">
-                        <h3 style="font-family:'Montserrat',sans-serif;font-size:1.1rem;font-weight:600; white-space: nowrap;">Listado de Productos</h3>
-                        
-                        <!-- Buscador en tiempo real de productos admin -->
-                        <div class="admin-search-box" style="position: relative; width: 100%;">
-                            <i class="fas fa-search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #6b7280;"></i>
-                            <input type="text" id="admin-product-search" placeholder="Buscar por nombre, código, marca..." 
-                                onkeyup="filterAdminProductsTable(this.value)"
-                                style="width: 100%; padding: 0.55rem 0.75rem 0.55rem 2.25rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.88rem; outline: none; background-color: #ffffff; color: #111827; font-weight: 500;">
-                        </div>
-                    </div>
-
-                    <button class="btn" onclick="openProductCreateModal()"><i class="fas fa-plus"></i> Agregar Producto</button>
-                </div>
-
-                <table class="admin-table" id="admin-products-table">
-                    <thead>
-                        <tr>
-                            <th style="width:36px; text-align:center;">
-                                <input type="checkbox" id="select-all-products" onchange="window.toggleSelectAllProducts(this.checked)" style="width:16px; height:16px; cursor:pointer;" title="Seleccionar todos">
-                            </th>
-                            <th>Imagen</th>
-                            <th>Producto</th>
-                            <th>Precio Web</th>
-                            <th>Precio MeLi</th>
-                            <th>Categoría</th>
-                            <th>Stock</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody id="admin-products-tbody">
-                        <tr>
-                            <td colspan="9" style="text-align:center; color:#888; padding: 2rem;">Cargando catálogo oficial...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-        </div>
-
-    </main>
-
-    <!-- ─── MODAL FORMULARIO AGREGAR/EDITAR PRODUCTO ─── -->
-    <div class="admin-form-modal" id="product-modal">
-        <div class="admin-modal-content">
-            <div class="admin-modal-header">
-                <h3 id="modal-title" style="font-family:'Montserrat',sans-serif;font-weight:700;">Editar Producto</h3>
-                <button class="cart-close-btn" onclick="toggleProductModal(false)">&times;</button>
-            </div>
-            
-            <!-- Selector de Pestañas del Formulario -->
-            <div class="admin-tabs">
-                <button class="admin-tab active" onclick="switchFormTab('tab-details', this)">1. Detalles</button>
-                <button class="admin-tab" onclick="switchFormTab('tab-gallery', this)">2. Galería de Imágenes</button>
-                <button class="admin-tab" onclick="switchFormTab('tab-specs', this)">3. Ficha Técnica</button>
-                <button class="admin-tab" onclick="switchFormTab('tab-mercadolibre', this)">4. Mercado Libre</button>
-            </div>
-
-            <div class="admin-modal-body">
-                <form id="product-form" onsubmit="event.preventDefault(); saveProductForm();">
-                    <input type="hidden" id="product-id">
-
-                    <!-- PESTAÑA 1: DETALLES -->
-                    <div class="admin-tab-pane active" id="tab-details">
-                        <div class="form-grid">
-                            <div class="form-control full-width">
-                                <label>Nombre del Producto *</label>
-                                <input type="text" id="product-name" required placeholder="Ej: Tractor John Deere 6125J">
-                            </div>
-                            <div class="form-control">
-                                <label>Código Único (SKU) *</label>
-                                <input type="text" id="product-code" required placeholder="Ej: JD-6125J">
-                            </div>
-                            <div class="form-control">
-                                <label>Precio Web de Venta (USD) *</label>
-                                <input type="number" id="product-price" required placeholder="Ej: 85000" oninput="calculateMeLiPriceFromPercent()">
-                            </div>
-                            <div class="form-control">
-                                <label>Categoría *</label>
-                                <select id="product-category" required>
-                                    <option value="" disabled selected>Seleccionar...</option>
-                                    <!-- Llenado dinámico -->
-                                </select>
-                            </div>
-                            <div class="form-control">
-                                <label>Marca</label>
-                                <input type="text" id="product-brand" placeholder="Ej: John Deere">
-                            </div>
-                            <div class="form-control">
-                                <label>Condición *</label>
-                                <select id="product-condition" required>
-                                    <option value="Nuevo">Nuevo</option>
-                                    <option value="Usado">Usado</option>
-                                    <option value="Restaurado">Restaurado</option>
-                                </select>
-                            </div>
-                            <div class="form-control">
-                                <label>Stock Disponible *</label>
-                                <input type="number" id="product-stock" required placeholder="Ej: 5">
-                            </div>
-                            <div class="form-control full-width">
-                                <label>Descripción Comercial *</label>
-                                <textarea id="product-desc" required placeholder="Ficha comercial atractiva para el cliente..."></textarea>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- PESTAÑA 2: GALERIA -->
-                    <div class="admin-tab-pane" id="tab-gallery">
-                        <!-- Administrador Visual de Imágenes -->
-                        <div class="form-control full-width">
-                            <label>Imágenes Cargadas del Producto</label>
-                            <div id="product-images-container" style="display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:0.5rem; min-height:80px; background-color:var(--admin-bg-dark); border:1px solid var(--admin-border); padding:1rem; border-radius:6px;">
-                                <!-- Llenado dinámico con vistas previas y botón de eliminar -->
-                            </div>
-                            <!-- Campo oculto para mantener las URLs actuales -->
-                            <input type="hidden" id="product-images">
-                        </div>
-                        
-                        <div class="form-control full-width" style="margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid var(--admin-border);">
-                            <label><i class="fas fa-cloud-upload-alt"></i> Subir Nuevas Imágenes (Cloudinary)</label>
-                            <input type="file" id="product-file-input" accept="image/*" multiple style="background-color:#ffffff; padding:0.65rem; border:1px solid var(--admin-border); width:100%; border-radius:4px; color:#111827; font-family:var(--font-body);">
-                            <small style="color:var(--admin-text-muted); margin-top:0.5rem; display:block;">Sube imágenes locales que se añadirán automáticamente a la galería.</small>
-                        </div>
-
-                        <!-- Indicador de Progreso de Carga -->
-                        <div id="upload-progress-container" style="display:none; margin-top:1rem; padding:0.75rem; background:rgba(234,179,8,0.15); border:1px solid var(--accent-color); border-radius:4px; font-size:0.85rem; color:#111827;">
-                            <i class="fas fa-spinner fa-spin"></i> <span id="upload-status-text">Subiendo archivos a Cloudinary...</span>
-                        </div>
-
-                        <!-- Aviso de imágenes locales pendientes de guardado -->
-                        <div id="pending-upload-notice" style="display:none; margin-top:1rem; padding:0.75rem; background:rgba(234,179,8,0.1); border:1px dashed var(--accent-color); border-radius:4px; font-size:0.85rem; color:#d97706;">
-                            <i class="fas fa-exclamation-triangle"></i> Tienes imágenes locales listas. Haz clic en <strong>Guardar Cambios</strong> abajo para confirmar la subida y guardarlas permanentemente.
-                        </div>
-                    </div>
-
-                    <!-- PESTAÑA 3: FICHA TECNICA -->
-                    <div class="admin-tab-pane" id="tab-specs">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-                            <h4 style="color:var(--admin-text-muted); font-size:0.9rem;">Especificaciones Técnicas del Equipo</h4>
-                            <button type="button" class="btn" style="padding:0.4rem 1rem; font-size:0.75rem;" onclick="addSpecRow()"><i class="fas fa-plus"></i> Agregar Fila</button>
-                        </div>
-                        <div id="specs-builder-container">
-                            <!-- Creador dinámico -->
-                        </div>
-                    </div>
-
-                    <!-- PESTAÑA 4: MERCADO LIBRE -->
-                    <div class="admin-tab-pane" id="tab-mercadolibre">
-                        <div style="background-color:var(--admin-bg-surface); padding:1.5rem; border-radius:6px; border:1px solid var(--admin-border); margin-bottom:1.5rem;">
-                            <h4 style="color:#eab308; font-family:'Montserrat',sans-serif; margin-bottom:0.5rem; display:flex; align-items:center; gap:8px;">
-                                <i class="fas fa-hand-holding-dollar"></i> Configuración de Precio Mercado Libre
-                            </h4>
-                            <p style="color:var(--admin-text-muted); font-size:0.85rem; margin-bottom:1.25rem;">
-                                Configura un precio diferencial para Mercado Libre (para cubrir comisiones) o aplica un porcentaje de recargo respecto al precio de la tienda web.
-                            </p>
-
-                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.25rem; margin-bottom:1.25rem;">
-                                <div class="form-control">
-                                    <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;">% Recargo sobre Precio Web</label>
-                                    <div style="display:flex; align-items:center; gap:0.5rem;">
-                                        <input type="number" id="product-price-meli-percent" placeholder="Ej: 15" step="0.5" oninput="calculateMeLiPriceFromPercent()" style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-weight:700;">
-                                        <span style="font-weight:800; font-size:0.9rem; color:#64748b;">%</span>
-                                    </div>
-                                    <small style="color:var(--admin-text-muted); font-size:0.75rem; margin-top:0.3rem; display:block;">0% = Mismo precio que en la web.</small>
-                                </div>
-
-                                <div class="form-control">
-                                    <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;">Precio Final Mercado Libre ($ USD/ARS)</label>
-                                    <input type="number" id="product-price-meli" placeholder="Calculado automáticamente o manual" oninput="calculatePercentFromMeLiPrice()" style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-weight:800; color:#0f172a;">
-                                    <small style="color:var(--admin-text-muted); font-size:0.75rem; margin-top:0.3rem; display:block;">Este precio se enviará a Mercado Libre.</small>
-                                </div>
-                            </div>
-
-                            <div style="border-top:1px solid var(--admin-border); padding-top:1.25rem; margin-top:1.25rem;">
-                                <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;"><i class="fas fa-link"></i> Link Directo a Publicación en Mercado Libre (Opcional)</label>
-                                <input type="url" id="product-ml-link" placeholder="https://articulo.mercadolibre.com.ar/MLA-..." style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px;">
-                            </div>
-                        </div>
-                    </div>
-                </form>
-            </div>
-
-            <div class="admin-modal-footer">
-                <button class="btn btn-secondary" id="btn-cancel-product" onclick="toggleProductModal(false)">Cancelar</button>
-                <button class="btn" id="btn-save-product" onclick="saveProductForm()">Guardar Cambios</button>
-            </div>
-
-        </div>
-    </div>
-
-    <!-- Custom Scripts -->
-    <script type="module" src="../js/firebase-config.js"></script>
-    <script type="module" src="../js/auth.js"></script>
-    <script type="module" src="../js/admin.js"></script>
-    
-    <script>
-        // Lógica de pestañas del modal (formulario)
-        function switchFormTab(tabId, element) {
-            document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.admin-tab-pane').forEach(p => p.classList.remove('active'));
-            
-            element.classList.add('active');
-            document.getElementById(tabId).classList.add('active');
-        }
-    </script>
-</body>
-</html>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <link rel="icon" href="../casadruettologo1.ico" type="image/x-icon">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Productos | Casa Druetto</title>
+    <!-- Google Fonts -->
+    <link rel="stylesheet" href="../assets/css/css2.css">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="../css/admin-styles.css">
+    <link rel="stylesheet" href="../css/styles.css">
+    <script src="../js/web-alerts.js"></script>
+</head>
+<body class="admin-body">
+
+    <!-- ─── SIDEBAR NAVEGACIÓN ─── -->
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-brand">
+            <img src="../assets/img/casadruettologo1.png" alt="Casa Druetto" style="height:26px; width:auto; object-fit:contain;">
+            <span>DRUETTO</span> Admin
+        </div>
+        <ul class="admin-nav">
+            <li class="admin-nav-item">
+                <a href="dashboard.html"><i class="fas fa-chart-line"></i> Dashboard</a>
+            </li>
+            <li class="admin-nav-item active">
+                <a href="productos.html"><i class="fas fa-boxes-stacked"></i> Productos</a>
+            </li>
+            <li class="admin-nav-item">
+                <a href="categorias.html"><i class="fas fa-tags"></i> Categorías</a>
+            </li>
+            <li class="admin-nav-item">
+                <a href="galeria.html"><i class="fas fa-images"></i> Galería e Inicio</a>
+            </li>
+            <li class="admin-nav-item">
+                <a href="configuracion.html"><i class="fas fa-sliders"></i> Configuración</a>
+            </li>
+            <li class="admin-nav-item" style="margin-top: auto; border-top: 1px solid var(--admin-border);">
+                <a href="../tienda.html" target="_blank"><i class="fas fa-shopping-bag"></i> Ir a la Tienda</a>
+            </li>
+        </ul>
+    </aside>
+
+    <!-- ─── CONTENIDO PRINCIPAL ─── -->
+    <main class="admin-layout-main">
+        
+        <!-- Top Bar -->
+        <header class="admin-topbar">
+            <h2 class="admin-topbar-title">Administración del Catálogo</h2>
+            <div class="admin-topbar-user">
+                <span id="admin-email-display">contacto@casadruetto.com.ar</span>
+                <button onclick="logoutAdmin()" class="admin-btn-logout" title="Cerrar Sesión">
+                    <i class="fas fa-sign-out-alt"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Contenido Principal -->
+        <div class="admin-content-view">
+            
+            <!-- Herramientas de Carga y Actualización Masiva -->
+            <div style="display:grid; grid-template-columns: 1.2fr 1fr 1fr 1.2fr; gap:1.5rem; margin-bottom: 2rem;">
+                
+                <!-- Ajustador de Precios Masivo -->
+                <div class="admin-data-container" style="margin-bottom:0;">
+                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:1rem;"><i class="fas fa-percentage"></i> Ajuste de Precios en Bloque</h3>
+                    <div style="display:flex; gap:0.75rem; align-items:center;">
+                        <select id="adjust-category-filter" style="flex:1; padding:0.65rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.9rem; font-weight:600;">
+                            <option value="all" style="color:#111827; background-color:#ffffff;">Todas las Categorías</option>
+                            <!-- Llenado dinámico -->
+                        </select>
+                        <input type="number" id="adjust-percentage" placeholder="Ej: 10 o -5" style="width:100px; padding:0.65rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.9rem; font-weight:600;">
+                        <button class="btn" style="padding:0.65rem 1.25rem;" onclick="applyBulkPriceAdjustment()">Ajustar</button>
+                    </div>
+                    <small style="color:var(--admin-text-muted); display:block; margin-top:0.5rem;">Aplica una suba o baja porcentual sobre el precio final.</small>
+                </div>
+
+                <!-- Importar / Exportar Planilla CSV -->
+                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
+                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:1rem;"><i class="fas fa-file-csv"></i> Importador Masivo</h3>
+                    <div style="display:flex; gap:1rem;">
+                        <button class="btn btn-secondary" onclick="exportCatalogCSV()" style="flex:1; justify-content:center;"><i class="fas fa-file-export"></i> Exportar CSV</button>
+                        
+                        <label class="btn" style="flex:1; justify-content:center; cursor:pointer;">
+                            <i class="fas fa-file-import"></i> Importar CSV
+                            <input type="file" id="csv-file-input" accept=".csv" style="display:none;" onchange="handleCSVImport(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Sincronizar Base de Datos y Mercado Libre -->
+                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
+                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:0.75rem;"><i class="fas fa-sync"></i> Sincronización Externa</h3>
+                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
+                        <button class="btn" onclick="syncWithMercadoLibreWeb()" id="btn-sync-meli-web" style="background:#eab308; color:#000; font-weight:700; justify-content:center; width: 100%;"><i class="fas fa-store"></i> Sincronizar Mercado Libre</button>
+                        <button class="btn" onclick="syncPricesFromCode()" style="background-color: #10b981; justify-content:center; width: 100%;"><i class="fas fa-refresh"></i> Re-Sincronizar Catálogo Local</button>
+                    </div>
+                </div>
+
+                <!-- Catálogo Meta & WhatsApp (Exportador y Sincronizador Nube) -->
+                <div class="admin-data-container" style="margin-bottom:0; display:flex; flex-direction:column; justify-content:center;">
+                    <h3 style="font-family:'Montserrat',sans-serif;font-size:1rem;font-weight:600;margin-bottom:0.75rem;"><i class="fab fa-whatsapp" style="color:#25D366;"></i> Catálogo WhatsApp (Meta)</h3>
+                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
+                        <div style="display:flex; gap:0.5rem; align-items:center;">
+                            <span style="font-size:0.8rem; font-weight:600; color:#374151;">Dólar:</span>
+                            <input type="number" id="meta-usd-rate" value="1510" placeholder="Cotización ARS" style="flex:1; padding:0.45rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-size:0.85rem; font-weight:600;" title="Cotización USD a ARS">
+                        </div>
+                        <button class="btn" id="btn-sync-meta-cloudinary" onclick="syncMetaWhatsAppCloudinary()" style="background-color: #25D366; color:#ffffff; font-weight:700; justify-content:center; padding:0.55rem; width:100%;"><i class="fas fa-cloud-upload-alt"></i> Sincronizar Nube (WhatsApp)</button>
+                        <button class="btn btn-secondary" onclick="exportMetaWhatsAppCSV()" style="justify-content:center; padding:0.45rem; width:100%; font-size:0.8rem;"><i class="fas fa-download"></i> Descargar CSV Local</button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Barra Flotante de Acciones Masivas (Aparece al seleccionar 1 o más productos) -->
+            <div id="bulk-actions-toolbar" style="display:none; background:#1e293b; color:#ffffff; padding:0.85rem 1.25rem; border-radius:8px; margin-bottom:1.25rem; box-shadow:0 4px 14px rgba(0,0,0,0.3); align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+                <div style="display:flex; align-items:center; gap:0.75rem;">
+                    <span style="background:#0088cc; color:#fff; font-weight:800; padding:0.3rem 0.75rem; border-radius:20px; font-size:0.82rem;" id="bulk-selected-count">0 seleccionados</span>
+                    <span style="font-size:0.88rem; font-weight:600; color:#e2e8f0;">Edición masiva disponible:</span>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+                    <button type="button" class="btn" onclick="openBulkStockPrompt()" style="background:#3b82f6; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
+                        <i class="fas fa-boxes-stacked"></i> Stock Masivo
+                    </button>
+                    <button type="button" class="btn" onclick="openBulkWebPricePrompt()" style="background:#10b981; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
+                        <i class="fas fa-tag"></i> Precio Web Masivo
+                    </button>
+                    <button type="button" class="btn" onclick="openBulkMeLiPricePrompt()" style="background:#eab308; color:#0f172a; padding:0.45rem 0.85rem; font-size:0.8rem; font-weight:700; border-radius:6px;">
+                        <i class="fas fa-hand-holding-dollar"></i> Precio MeLi Masivo
+                    </button>
+                    <button type="button" class="btn" onclick="openBulkStatusPrompt()" style="background:#8b5cf6; padding:0.45rem 0.85rem; font-size:0.8rem; border-radius:6px;">
+                        <i class="fas fa-toggle-on"></i> Estado Masivo
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="clearBulkSelection()" style="padding:0.45rem 0.85rem; font-size:0.8rem; background:#475569; color:#fff; border:none; border-radius:6px;">
+                        ✕ Desmarcar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla General de Productos -->
+            <div class="admin-data-container">
+                <div class="admin-container-header" style="flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <h3 style="font-family:'Montserrat',sans-serif;font-size:1.15rem;font-weight:700; white-space: nowrap; margin: 0;">
+                            <i class="fas fa-boxes-stacked" style="color: var(--admin-accent); margin-right: 6px;"></i> Catálogo de Productos
+                        </h3>
+                    </div>
+
+                    <button class="btn" onclick="openProductCreateModal()" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <i class="fas fa-plus"></i> Agregar Producto
+                    </button>
+                </div>
+
+                <!-- ─── BARRA DE BÚSQUEDA Y FILTROS AVANZADOS ─── -->
+                <div style="background: var(--admin-bg-surface); border: 1px solid var(--admin-border); border-radius: 8px; padding: 1rem 1.25rem; margin-top: 1rem; display: flex; flex-direction: column; gap: 0.85rem;">
+                    
+                    <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
+                        <!-- Buscador en tiempo real -->
+                        <div style="flex: 1.5; min-width: 230px;">
+                            <label style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--admin-text-muted); margin-bottom: 0.35rem;">
+                                <i class="fas fa-search"></i> Búsqueda Rápida:
+                            </label>
+                            <div class="admin-search-box" style="position: relative; width: 100%;">
+                                <i class="fas fa-search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #6b7280;"></i>
+                                <input type="text" id="admin-product-search" placeholder="Nombre, código (SKU), marca..." 
+                                    oninput="window.onAdminSearchInput(this.value)"
+                                    style="width: 100%; padding: 0.55rem 0.75rem 0.55rem 2.25rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.88rem; outline: none; background-color: #ffffff; color: #111827; font-weight: 500;">
+                            </div>
+                        </div>
+
+                        <!-- Filtro 1: Imágenes (Detección sin fotos / solo logo Druetto) -->
+                        <div style="flex: 1.2; min-width: 210px;">
+                            <label for="admin-filter-image" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--admin-text-muted); margin-bottom: 0.35rem;">
+                                <i class="fas fa-images"></i> Filtro por Imagen:
+                            </label>
+                            <select id="admin-filter-image" onchange="window.applyAllAdminFilters()" style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.85rem; background-color: #ffffff; color: #111827; font-weight: 600; cursor: pointer;">
+                                <option value="all">🖼️ Todas las imágenes</option>
+                                <option value="no-image">⚠️ Sin foto (Solo logo Casa Druetto)</option>
+                                <option value="with-image">📷 Con fotos reales</option>
+                            </select>
+                        </div>
+
+                        <!-- Filtro 2: Fecha de Modificación -->
+                        <div style="flex: 1.2; min-width: 190px;">
+                            <label for="admin-filter-date" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--admin-text-muted); margin-bottom: 0.35rem;">
+                                <i class="fas fa-calendar-alt"></i> Fecha Modificación:
+                            </label>
+                            <select id="admin-filter-date" onchange="window.onAdminDateFilterChange()" style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.85rem; background-color: #ffffff; color: #111827; font-weight: 600; cursor: pointer;">
+                                <option value="all">📅 Todas las fechas</option>
+                                <option value="today">Modificados hoy</option>
+                                <option value="last_7_days">Últimos 7 días</option>
+                                <option value="last_30_days">Últimos 30 días</option>
+                                <option value="custom">Rango personalizado...</option>
+                            </select>
+                        </div>
+
+                        <!-- Filtro Categoría -->
+                        <div style="flex: 1.2; min-width: 180px;">
+                            <label for="admin-filter-category" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--admin-text-muted); margin-bottom: 0.35rem;">
+                                <i class="fas fa-folder"></i> Categoría:
+                            </label>
+                            <select id="admin-filter-category" onchange="window.applyAllAdminFilters()" style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.85rem; background-color: #ffffff; color: #111827; font-weight: 600; cursor: pointer;">
+                                <option value="all">Todas las Categorías</option>
+                                <!-- Llenado dinámico -->
+                            </select>
+                        </div>
+
+                        <!-- Ordenar por -->
+                        <div style="flex: 1.1; min-width: 180px;">
+                            <label for="admin-filter-sort" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--admin-text-muted); margin-bottom: 0.35rem;">
+                                <i class="fas fa-sort-amount-down"></i> Ordenar por:
+                            </label>
+                            <select id="admin-filter-sort" onchange="window.applyAllAdminFilters()" style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.85rem; background-color: #ffffff; color: #111827; font-weight: 600; cursor: pointer;">
+                                <option value="updated-desc" selected>Modificación (Más reciente)</option>
+                                <option value="updated-asc">Modificación (Más antiguo)</option>
+                                <option value="name-asc">Nombre (A - Z)</option>
+                                <option value="name-desc">Nombre (Z - A)</option>
+                                <option value="price-desc">Precio Web (Mayor a menor)</option>
+                                <option value="price-asc">Precio Web (Menor a mayor)</option>
+                                <option value="stock-asc">Stock (Menor a mayor)</option>
+                            </select>
+                        </div>
+
+                        <!-- Botón Restablecer -->
+                        <div>
+                            <button type="button" class="btn btn-secondary" onclick="window.resetAdminFilters()" title="Restablecer todos los filtros" style="padding: 0.55rem 0.95rem; font-size: 0.82rem; height: 38px; display: flex; align-items: center; gap: 0.5rem; justify-content: center;">
+                                <i class="fas fa-rotate-left"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Selector de Rango Personalizado de Fechas (Oculto por defecto) -->
+                    <div id="admin-custom-date-container" style="display: none; align-items: center; gap: 0.75rem; padding-top: 0.6rem; border-top: 1px dashed var(--admin-border); flex-wrap: wrap;">
+                        <span style="font-size: 0.82rem; font-weight: 700; color: var(--admin-text-muted);"><i class="fas fa-filter"></i> Rango de fechas:</span>
+                        <div style="display: flex; align-items: center; gap: 0.4rem;">
+                            <label style="font-size: 0.8rem; color: #64748b;">Desde:</label>
+                            <input type="date" id="admin-date-from" onchange="window.applyAllAdminFilters()" style="padding: 0.4rem 0.6rem; border: 1px solid var(--admin-border); border-radius: 4px; font-size: 0.85rem; background: #fff;">
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 0.4rem;">
+                            <label style="font-size: 0.8rem; color: #64748b;">Hasta:</label>
+                            <input type="date" id="admin-date-to" onchange="window.applyAllAdminFilters()" style="padding: 0.4rem 0.6rem; border: 1px solid var(--admin-border); border-radius: 4px; font-size: 0.85rem; background: #fff;">
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- ─── BARRA DE RESUMEN Y SELECTOR DE LOTE ─── -->
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin: 1rem 0 0.5rem; padding: 0.65rem 1rem; background: #f8fafc; border: 1px solid var(--admin-border); border-radius: 6px; font-size: 0.85rem;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span id="admin-products-count-info" style="font-weight: 700; color: #1e293b;">
+                            Mostrando 1 - 30 de 6.625 productos
+                        </span>
+                        <span id="admin-filter-badge-info" style="display: none; background: #fef3c7; color: #b45309; padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 700;">
+                            <i class="fas fa-filter"></i> Filtros aplicados
+                        </span>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <label for="admin-page-size" style="color: #64748b; font-weight: 600;">Lote por página:</label>
+                        <select id="admin-page-size" onchange="window.changeAdminPageSize(this.value)" style="padding: 0.35rem 0.65rem; border: 1px solid var(--admin-border); border-radius: 4px; font-weight: 700; color: #1e293b; background: #ffffff; cursor: pointer;">
+                            <option value="30" selected>30 productos</option>
+                            <option value="60">60 productos</option>
+                            <option value="100">100 productos</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- ─── TABLA DE PRODUCTOS ─── -->
+                <table class="admin-table" id="admin-products-table">
+                    <thead>
+                        <tr>
+                            <th style="width:36px; text-align:center;">
+                                <input type="checkbox" id="select-all-products" onchange="window.toggleSelectAllProducts(this.checked)" style="width:16px; height:16px; cursor:pointer;" title="Seleccionar visibles">
+                            </th>
+                            <th style="width:65px; text-align:center;">Foto</th>
+                            <th>Producto / SKU / Modificación</th>
+                            <th>Precio Web</th>
+                            <th>Precio MeLi</th>
+                            <th>Categoría</th>
+                            <th>Stock</th>
+                            <th>Estado</th>
+                            <th style="text-align:center;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-products-tbody">
+                        <tr>
+                            <td colspan="9" style="text-align:center; color:#888; padding: 2rem;">
+                                <i class="fas fa-spinner fa-spin" style="margin-right: 8px;"></i> Cargando catálogo optimizado...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- ─── PAGINACIÓN Y CARGA SECUENCIAL AL PIE ─── -->
+                <div id="admin-pagination-container" style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--admin-border); flex-wrap: wrap; gap: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span id="pagination-summary" style="font-size: 0.88rem; color: #475569; font-weight: 600;">
+                            Página 1 de 221 (6.625 productos)
+                        </span>
+                        <!-- Botón de carga secuencial acumulativa (Cargar 30 más) -->
+                        <button type="button" class="btn btn-secondary" id="btn-load-more" onclick="window.loadNextSequentialChunk()" style="padding: 0.4rem 0.85rem; font-size: 0.82rem; font-weight: 700; background: #f1f5f9; border-color: #cbd5e1; color: #0f172a;" title="Añade el siguiente lote de 30 productos abajo sin recargar la página">
+                            <i class="fas fa-plus-circle" style="color: #0284c7;"></i> Cargar siguientes 30
+                        </button>
+                    </div>
+
+                    <!-- Navegación paginada -->
+                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                        <button type="button" class="btn btn-secondary" id="btn-page-first" onclick="window.goToAdminPage(1)" title="Primera página" style="padding: 0.45rem 0.75rem;">
+                            <i class="fas fa-angles-left"></i>
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="btn-page-prev" onclick="window.goToAdminPage(window.currentAdminPage - 1)" title="Página anterior" style="padding: 0.45rem 0.75rem;">
+                            <i class="fas fa-angle-left"></i>
+                        </button>
+                        <span style="margin: 0 0.5rem; font-size: 0.85rem; font-weight: 700; color: #1e293b;">
+                            Pág. <input type="number" id="input-page-jump" min="1" value="1" onchange="window.goToAdminPage(parseInt(this.value))" style="width: 60px; text-align: center; padding: 0.3rem; border: 1px solid var(--admin-border); border-radius: 4px; font-weight: 700; font-size: 0.85rem;"> de <span id="span-total-pages">221</span>
+                        </span>
+                        <button type="button" class="btn btn-secondary" id="btn-page-next" onclick="window.goToAdminPage(window.currentAdminPage + 1)" title="Página siguiente" style="padding: 0.45rem 0.75rem;">
+                            <i class="fas fa-angle-right"></i>
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="btn-page-last" onclick="window.goToAdminPage(window.totalAdminPages)" title="Última página" style="padding: 0.45rem 0.75rem;">
+                            <i class="fas fa-angles-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- ─── MODAL FORMULARIO AGREGAR/EDITAR PRODUCTO ─── -->
+    <div class="admin-form-modal" id="product-modal">
+        <div class="admin-modal-content">
+            <div class="admin-modal-header">
+                <h3 id="modal-title" style="font-family:'Montserrat',sans-serif;font-weight:700;">Editar Producto</h3>
+                <button class="cart-close-btn" onclick="toggleProductModal(false)">&times;</button>
+            </div>
+            
+            <!-- Selector de Pestañas del Formulario -->
+            <div class="admin-tabs">
+                <button class="admin-tab active" onclick="switchFormTab('tab-details', this)">1. Detalles</button>
+                <button class="admin-tab" onclick="switchFormTab('tab-gallery', this)">2. Galería de Imágenes</button>
+                <button class="admin-tab" onclick="switchFormTab('tab-specs', this)">3. Ficha Técnica</button>
+                <button class="admin-tab" onclick="switchFormTab('tab-mercadolibre', this)">4. Mercado Libre</button>
+            </div>
+
+            <div class="admin-modal-body">
+                <form id="product-form" onsubmit="event.preventDefault(); saveProductForm();">
+                    <input type="hidden" id="product-id">
+
+                    <!-- PESTAÑA 1: DETALLES -->
+                    <div class="admin-tab-pane active" id="tab-details">
+                        <div class="form-grid">
+                            <div class="form-control full-width">
+                                <label>Nombre del Producto *</label>
+                                <input type="text" id="product-name" required placeholder="Ej: Tractor John Deere 6125J">
+                            </div>
+                            <div class="form-control">
+                                <label>Código Único (SKU) *</label>
+                                <input type="text" id="product-code" required placeholder="Ej: JD-6125J">
+                            </div>
+                            <div class="form-control">
+                                <label>Precio Web de Venta (USD) *</label>
+                                <input type="number" id="product-price" required placeholder="Ej: 85000" oninput="calculateMeLiPriceFromPercent()">
+                            </div>
+                            <div class="form-control">
+                                <label>Categoría *</label>
+                                <select id="product-category" required>
+                                    <option value="" disabled selected>Seleccionar...</option>
+                                    <!-- Llenado dinámico -->
+                                </select>
+                            </div>
+                            <div class="form-control">
+                                <label>Marca</label>
+                                <input type="text" id="product-brand" placeholder="Ej: John Deere">
+                            </div>
+                            <div class="form-control">
+                                <label>Condición *</label>
+                                <select id="product-condition" required>
+                                    <option value="Nuevo">Nuevo</option>
+                                    <option value="Usado">Usado</option>
+                                    <option value="Restaurado">Restaurado</option>
+                                </select>
+                            </div>
+                            <div class="form-control">
+                                <label>Stock Disponible *</label>
+                                <input type="number" id="product-stock" required placeholder="Ej: 5">
+                            </div>
+                            <div class="form-control full-width">
+                                <label>Descripción Comercial *</label>
+                                <textarea id="product-desc" required placeholder="Ficha comercial atractiva para el cliente..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PESTAÑA 2: GALERIA -->
+                    <div class="admin-tab-pane" id="tab-gallery">
+                        <!-- Administrador Visual de Imágenes -->
+                        <div class="form-control full-width">
+                            <label>Imágenes Cargadas del Producto</label>
+                            <div id="product-images-container" style="display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:0.5rem; min-height:80px; background-color:var(--admin-bg-dark); border:1px solid var(--admin-border); padding:1rem; border-radius:6px;">
+                                <!-- Llenado dinámico con vistas previas y botón de eliminar -->
+                            </div>
+                            <!-- Campo oculto para mantener las URLs actuales -->
+                            <input type="hidden" id="product-images">
+                        </div>
+                        
+                        <div class="form-control full-width" style="margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid var(--admin-border);">
+                            <label><i class="fas fa-cloud-upload-alt"></i> Subir Nuevas Imágenes (Cloudinary)</label>
+                            <input type="file" id="product-file-input" accept="image/*" multiple style="background-color:#ffffff; padding:0.65rem; border:1px solid var(--admin-border); width:100%; border-radius:4px; color:#111827; font-family:var(--font-body);">
+                            <small style="color:var(--admin-text-muted); margin-top:0.5rem; display:block;">Sube imágenes locales que se añadirán automáticamente a la galería.</small>
+                        </div>
+
+                        <!-- Indicador de Progreso de Carga -->
+                        <div id="upload-progress-container" style="display:none; margin-top:1rem; padding:0.75rem; background:rgba(234,179,8,0.15); border:1px solid var(--accent-color); border-radius:4px; font-size:0.85rem; color:#111827;">
+                            <i class="fas fa-spinner fa-spin"></i> <span id="upload-status-text">Subiendo archivos a Cloudinary...</span>
+                        </div>
+
+                        <!-- Aviso de imágenes locales pendientes de guardado -->
+                        <div id="pending-upload-notice" style="display:none; margin-top:1rem; padding:0.75rem; background:rgba(234,179,8,0.1); border:1px dashed var(--accent-color); border-radius:4px; font-size:0.85rem; color:#d97706;">
+                            <i class="fas fa-exclamation-triangle"></i> Tienes imágenes locales listas. Haz clic en <strong>Guardar Cambios</strong> abajo para confirmar la subida y guardarlas permanentemente.
+                        </div>
+                    </div>
+
+                    <!-- PESTAÑA 3: FICHA TECNICA -->
+                    <div class="admin-tab-pane" id="tab-specs">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+                            <h4 style="color:var(--admin-text-muted); font-size:0.9rem;">Especificaciones Técnicas del Equipo</h4>
+                            <button type="button" class="btn" style="padding:0.4rem 1rem; font-size:0.75rem;" onclick="addSpecRow()"><i class="fas fa-plus"></i> Agregar Fila</button>
+                        </div>
+                        <div id="specs-builder-container">
+                            <!-- Creador dinámico -->
+                        </div>
+                    </div>
+
+                    <!-- PESTAÑA 4: MERCADO LIBRE -->
+                    <div class="admin-tab-pane" id="tab-mercadolibre">
+                        <div style="background-color:var(--admin-bg-surface); padding:1.5rem; border-radius:6px; border:1px solid var(--admin-border); margin-bottom:1.5rem;">
+                            <h4 style="color:#eab308; font-family:'Montserrat',sans-serif; margin-bottom:0.5rem; display:flex; align-items:center; gap:8px;">
+                                <i class="fas fa-hand-holding-dollar"></i> Configuración de Precio Mercado Libre
+                            </h4>
+                            <p style="color:var(--admin-text-muted); font-size:0.85rem; margin-bottom:1.25rem;">
+                                Configura un precio diferencial para Mercado Libre (para cubrir comisiones) o aplica un porcentaje de recargo respecto al precio de la tienda web.
+                            </p>
+
+                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.25rem; margin-bottom:1.25rem;">
+                                <div class="form-control">
+                                    <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;">% Recargo sobre Precio Web</label>
+                                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                                        <input type="number" id="product-price-meli-percent" placeholder="Ej: 15" step="0.5" oninput="calculateMeLiPriceFromPercent()" style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-weight:700;">
+                                        <span style="font-weight:800; font-size:0.9rem; color:#64748b;">%</span>
+                                    </div>
+                                    <small style="color:var(--admin-text-muted); font-size:0.75rem; margin-top:0.3rem; display:block;">0% = Mismo precio que en la web.</small>
+                                </div>
+
+                                <div class="form-control">
+                                    <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;">Precio Final Mercado Libre ($ USD/ARS)</label>
+                                    <input type="number" id="product-price-meli" placeholder="Calculado automáticamente o manual" oninput="calculatePercentFromMeLiPrice()" style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px; font-weight:800; color:#0f172a;">
+                                    <small style="color:var(--admin-text-muted); font-size:0.75rem; margin-top:0.3rem; display:block;">Este precio se enviará a Mercado Libre.</small>
+                                </div>
+                            </div>
+
+                            <div style="border-top:1px solid var(--admin-border); padding-top:1.25rem; margin-top:1.25rem;">
+                                <label style="font-size: 0.8rem; font-weight: bold; display: block; margin-bottom: 0.5rem;"><i class="fas fa-link"></i> Link Directo a Publicación en Mercado Libre (Opcional)</label>
+                                <input type="url" id="product-ml-link" placeholder="https://articulo.mercadolibre.com.ar/MLA-..." style="width:100%; padding:0.75rem; background-color:#ffffff; border:1px solid var(--admin-border); color:#111827; border-radius:4px;">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <div class="admin-modal-footer">
+                <button class="btn btn-secondary" id="btn-cancel-product" onclick="toggleProductModal(false)">Cancelar</button>
+                <button class="btn" id="btn-save-product" onclick="saveProductForm()">Guardar Cambios</button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Custom Scripts -->
+    <script type="module" src="../js/firebase-config.js"></script>
+    <script type="module" src="../js/auth.js"></script>
+    <script type="module" src="../js/admin.js"></script>
+    
+    <script>
+        // Lógica de pestañas del modal (formulario)
+        function switchFormTab(tabId, element) {
+            document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.admin-tab-pane').forEach(p => p.classList.remove('active'));
+            
+            element.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+    </script>
+</body>
+</html>
