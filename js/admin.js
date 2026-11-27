@@ -1445,6 +1445,7 @@ window.deleteProductAction = async function (id) {
         const deletedRecord = {
             id: id,
             code: codeToDelete,
+            name: prodToDelete ? prodToDelete.name : '',
             deletedAt: new Date().toISOString()
         };
 
@@ -1453,15 +1454,23 @@ window.deleteProductAction = async function (id) {
             await setDoc(doc(db, "druetto_deleted_products", id), deletedRecord);
         } else {
             await localDb.deleteDoc("products", id);
+            await localDb.deleteDoc("products_overrides", id);
             await localDb.setDoc("deleted_products", id, deletedRecord);
         }
 
-        // Remover de la lista local en memoria
+        // Remover de la lista local en memoria inmediatamente
         productsList = productsList.filter(p => p.id !== id);
+        if (window.filteredProducts) {
+            window.filteredProducts = window.filteredProducts.filter(p => p.id !== id);
+        }
+        if (window.allAdminProducts) {
+            window.allAdminProducts = window.allAdminProducts.filter(p => p.id !== id);
+        }
 
-        alert("Producto eliminado.");
+        alert("Producto eliminado con éxito.");
         await initProductsView();
     } catch (e) {
+        console.error("Error al eliminar producto:", e);
         alert("Error al eliminar producto: " + e.message);
     }
 };
@@ -1769,7 +1778,7 @@ window.saveConfigForm = function () {
 async function loadAllData() {
     try {
         // Cargar SEED_PRODUCTS en memoria de forma instantánea
-        const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
+        const { SEED_PRODUCTS } = await import('./products.js?v=2.1');
 
         if (useFirebase) {
             // Firestore
@@ -1777,20 +1786,36 @@ async function loadAllData() {
                 const catSnap = await getDocs(collection(db, "druetto_categories"));
                 categoriesList = catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
+                // Consultar eliminados para evitar resurrecciones de productos borrados
+                let deletedRecords = [];
+                try {
+                    const delSnap = await getDocs(collection(db, "druetto_deleted_products"));
+                    deletedRecords = delSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                } catch (delErr) {
+                    console.warn("[Admin] Error cargando eliminados de Firestore:", delErr);
+                }
+                const deletedIds = new Set(deletedRecords.map(d => d.id).filter(Boolean));
+                const deletedCodes = new Set(deletedRecords.map(d => d.code).filter(Boolean));
+
                 const prodSnap = await getDocs(collection(db, "druetto_products"));
                 if (!prodSnap.empty) {
                     const fbMap = new Map();
                     prodSnap.forEach(doc => fbMap.set(doc.id, { id: doc.id, ...doc.data() }));
-                    productsList = SEED_PRODUCTS.map(p => fbMap.get(p.id) || p);
+                    productsList = SEED_PRODUCTS
+                        .filter(p => !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code)))
+                        .map(p => fbMap.get(p.id) || p);
                     
                     const seedIds = new Set(SEED_PRODUCTS.map(p => p.id));
                     prodSnap.forEach(doc => {
-                        if (!seedIds.has(doc.id)) {
-                            productsList.unshift({ id: doc.id, ...doc.data() });
+                        if (!seedIds.has(doc.id) && !deletedIds.has(doc.id)) {
+                            const data = doc.data();
+                            if (!(data.code && deletedCodes.has(data.code))) {
+                                productsList.unshift({ id: doc.id, ...data });
+                            }
                         }
                     });
                 } else {
-                    productsList = [...SEED_PRODUCTS];
+                    productsList = SEED_PRODUCTS.filter(p => !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code)));
                 }
             } catch (fbErr) {
                 console.warn("[Firebase] Error consultando Firestore, usando catálogo base:", fbErr);
@@ -1816,18 +1841,19 @@ async function loadAllData() {
                 deletedRecords = await localDb.getCollection("deleted_products");
             } catch(e) { deletedRecords = []; }
             const deletedIds = new Set(deletedRecords.map(d => d.id).filter(Boolean));
+            const deletedCodes = new Set(deletedRecords.map(d => d.code).filter(Boolean));
 
             const overrideMap = new Map();
             overrides.forEach(p => overrideMap.set(p.id, p));
 
             productsList = SEED_PRODUCTS
-                .filter(p => !deletedIds.has(p.id))
+                .filter(p => !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code)))
                 .map(p => overrideMap.has(p.id) ? { ...p, ...overrideMap.get(p.id) } : p);
 
             // Agregar productos nuevos que fueron creados localmente y no estaban en SEED
             const seedIds = new Set(SEED_PRODUCTS.map(p => p.id));
             overrides.forEach(p => {
-                if (!seedIds.has(p.id) && !deletedIds.has(p.id)) {
+                if (!seedIds.has(p.id) && !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code))) {
                     productsList.unshift(p);
                 }
             });
@@ -1853,7 +1879,7 @@ async function loadAllData() {
     } catch (e) {
         console.error("Global data loading error:", e);
         try {
-            const { SEED_PRODUCTS } = await import('./products.js?v=2.0');
+            const { SEED_PRODUCTS } = await import('./products.js?v=2.1');
             productsList = [...SEED_PRODUCTS];
         } catch (e2) {}
     }
@@ -1873,7 +1899,7 @@ window.syncPricesFromCode = async function() {
     // Importar SEED_PRODUCTS
     let SEED_PRODUCTS;
     try {
-        const prodModule = await import('./products.js?v=2.0');
+        const prodModule = await import('./products.js?v=2.1');
         SEED_PRODUCTS = prodModule.SEED_PRODUCTS;
     } catch (e) {
         console.error("Error al importar products.js:", e);

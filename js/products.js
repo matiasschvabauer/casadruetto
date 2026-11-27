@@ -39,35 +39,6 @@ export const SEED_PRODUCTS = [
         "fechaModificacion": "2026-08-18T20:30:00.000Z"
     },
     {
-        "id": "jd_6125j_tractor",
-        "name": "Tractor John Deere 6125J",
-        "code": "JD-6125J",
-        "desc": "Excelente rendimiento y bajo consumo. Motor John Deere PowerTech de 4 cilindros y 4.5 L, transmisión PowrQuad de 16 marchas hacia adelante y 16 hacia atrás. Cabina confortable con comandos ergonómicos, tracción delantera asistida para trabajos exigentes de labranza y siembra.",
-        "price": 102850.0,
-        "category": "Maquinaria Agrícola",
-        "condition": "Usado",
-        "brand": "John Deere",
-        "model": "6125J",
-        "stock": 1,
-        "images": [
-            "https://res.cloudinary.com/doissrwhj/image/upload/v1785242949/hnptron9rqjmh6zmis79.jpg",
-            "https://res.cloudinary.com/doissrwhj/image/upload/v1785242950/jvfsws6ze8totlozzs21.jpg",
-            "https://res.cloudinary.com/doissrwhj/image/upload/v1785242951/kb4binem0eqemfrgebpr.jpg",
-            "https://res.cloudinary.com/doissrwhj/image/upload/v1785242953/dsnx25kkzyphhjkwzpal.jpg"
-        ],
-        "videos": [],
-        "mercadolibreLink": "",
-        "specs": {
-            "Potencia del Motor": "125 HP",
-            "Transmisión": "PowrQuad 16x16",
-            "Horas de Uso": "4,200 Hs",
-            "Año": "2019",
-            "Cabina": "Original con Aire Acondicionado"
-        },
-        "updatedAt": "2026-08-18T20:30:00.000Z",
-        "fechaModificacion": "2026-08-18T20:30:00.000Z"
-    },
-    {
         "id": "trimble_gfx750",
         "name": "Pantalla Trimble GFX-750 con NAV-900",
         "code": "TRIM-GFX750",
@@ -169116,6 +169087,16 @@ export async function loadProductsData() {
 
     try {
         if (useFirebase) {
+            let deletedRecords = [];
+            try {
+                const delSnap = await getDocs(collection(db, "druetto_deleted_products"));
+                deletedRecords = delSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            } catch (delErr) {
+                console.warn("[Products] Error consultando eliminados:", delErr);
+            }
+            const deletedIds = new Set(deletedRecords.map(d => d.id).filter(Boolean));
+            const deletedCodes = new Set(deletedRecords.map(d => d.code).filter(Boolean));
+
             const querySnapshot = await getDocs(collection(db, "druetto_products"));
             if (!querySnapshot.empty) {
                 const fbList = [];
@@ -169125,16 +169106,20 @@ export async function loadProductsData() {
                 
                 if (fbList.length > 0) {
                     const fbMap = new Map(fbList.map(p => [p.id, p]));
-                    products = SEED_PRODUCTS.map(p => fbMap.get(p.id) || p);
+                    products = SEED_PRODUCTS
+                        .filter(p => !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code)))
+                        .map(p => fbMap.get(p.id) || p);
                     
                     // Agregar posibles productos nuevos añadidos directamente desde Firebase
                     const seedIdSet = new Set(SEED_PRODUCTS.map(p => p.id));
                     fbList.forEach(p => {
-                        if (!seedIdSet.has(p.id)) {
+                        if (!seedIdSet.has(p.id) && !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code))) {
                             products.push(p);
                         }
                     });
                 }
+            } else {
+                products = SEED_PRODUCTS.filter(p => !deletedIds.has(p.id) && !(p.code && deletedCodes.has(p.code)));
             }
         }
     } catch (e) {
