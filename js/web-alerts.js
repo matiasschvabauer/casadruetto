@@ -316,8 +316,8 @@
 
         const mailBody = `Hola Casa Druetto S.A.,\n\nMi nombre es: ${name}\nTeléfono/WhatsApp: ${phone}\nCorreo: ${email}\n\nMensaje / Consulta:\n${message}\n\nEnviado desde el formulario web casadruetto.com.ar`;
         
-        const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=contacto@casadruetto.com.ar&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
-        const mailtoUrl = `mailto:contacto@casadruetto.com.ar?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
+        const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=druettorepuestos@cegnet.com.ar&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
+        const mailtoUrl = `mailto:druettorepuestos@cegnet.com.ar?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(mailBody)}`;
 
         // Intentar abrir Gmail Web o cliente mailto
         const opened = window.open(gmailUrl, '_blank');
@@ -326,7 +326,7 @@
         }
 
         if (window.showWebAlert) {
-            window.showWebAlert('¡Gracias por tu mensaje!', 'Se ha abierto la redacción de tu consulta dirigida a contacto@casadruetto.com.ar.', 'success');
+            window.showWebAlert('¡Gracias por tu mensaje!', 'Se ha abierto la redacción de tu consulta dirigida a druettorepuestos@cegnet.com.ar.', 'success');
         }
         form.reset();
     };
